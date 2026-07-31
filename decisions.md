@@ -67,3 +67,29 @@ state, and maps command topics to service calls.
 `hacs.json` + tagged releases for HACS. No manual file copying onto real
 installations, ever — the distribution channel is dogfooded from the first
 version.
+
+## 2026-07-31: No `ignoreRegexp` echo guard on the `MQTT2_CLIENT`
+
+**Decision:** The bridge handles its own command echoes. Setup no longer asks
+the user to set `ignoreRegexp` on the `MQTT2_CLIENT`, and the bridge no longer
+logs a reminder to do so.
+
+**Why:** The guard was documented as mandatory, but was never load-bearing.
+`Parse` claims every topic under `topicPrefix` and drops the command topics
+explicitly, so echoes never reach `MQTT2_DEVICE` or autocreate. The guard only
+moved that same filtering a step earlier, at the cost of a hand-written regex
+the user had to anchor correctly (`^...:`, because `MQTT2_CLIENT` matches
+`ignoreRegexp` unanchored against `topic:value`) and keep in sync with
+`topicPrefix`. An unanchored one silently ate discovery configs, whose JSON
+embeds the command topics as values — the guard caused more breakage than the
+echoes it prevented.
+
+**One real gap, found by writing the test and fixed with it:**
+`HA2FHEM_CLIENT::Set` only checks its own name, so children of a `disable`d
+bridge keep publishing commands, while `Parse` used to skip disabled bridges
+before claiming anything — those echoes would have reached autocreate. The
+bridge now claims its own prefix even while disabled and stays inert on what
+it claims. Disabled means "do nothing", not "let autocreate loose on my topic
+tree". Pinned by `tests/fhem/echo.t`.
+
+**Migration:** An existing `ignoreRegexp` is harmless and needs no cleanup.
