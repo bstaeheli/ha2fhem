@@ -99,17 +99,9 @@ sub _setupIO {
         return;
     }
 
-    my $ioName = $io->{NAME};
-
-    # MQTT2 matches ignoreRegexp UNanchored against "topic:value" — without
-    # the ^...: anchors it would also kill discovery configs, whose JSON
-    # value contains the command topics.
-    my $prefix = ::AttrVal($name, 'topicPrefix', 'ha2fhem');
-    if (::AttrVal($ioName, 'ignoreRegexp', '') !~ /\Q$prefix\E/) {
-        ::Log3($name, 2, "$name: recommend echo guard on $ioName: "
-             . "attr $ioName ignoreRegexp ^$prefix/devices/[^/]+/[^/]+/(set|set_fan_speed|send_command|set_position):");
-    }
-
+    # No echo guard is needed on the MQTT2_CLIENT: Parse claims everything
+    # under topicPrefix, including the command topics we publish ourselves, so
+    # the echoes never reach MQTT2_DEVICE or autocreate. See tests/fhem/echo.t.
     ::readingsSingleUpdate($hash, 'state', 'active', 1);
     return;
 }
@@ -143,13 +135,19 @@ sub Parse {
     for my $bname (keys %{ $main::modules{HA2FHEM_BRIDGE}{defptr} }) {
         my $bridge = $main::modules{HA2FHEM_BRIDGE}{defptr}{$bname};
         next if !$bridge->{IODev} || $bridge->{IODev} != $iohash;
-        next if ::IsDisabled($bname);
 
-        my $prefix  = ::AttrVal($bname, 'topicPrefix', 'ha2fhem');
-        my $gprefix = ::AttrVal($bname, 'genericDiscoveryPrefix', '');
+        my $disabled = ::IsDisabled($bname);
+        my $prefix   = ::AttrVal($bname, 'topicPrefix', 'ha2fhem');
+        my $gprefix  = ::AttrVal($bname, 'genericDiscoveryPrefix', '');
 
         if ($topic =~ m{^\Q$prefix\E/}) {
+            # Claimed even while disabled. HA2FHEM_CLIENT::Set only checks its
+            # own name, so children of a disabled bridge keep publishing
+            # commands; letting those echoes fall through would hand our own
+            # topic tree to MQTT2_DEVICE + autocreate. Disabled means we do
+            # nothing with what we claim, not that we stop claiming it.
             $consumed = 1;
+            next if $disabled;
 
             if ($topic =~ m{^\Q$prefix\E/discovery/}) {
                 push @found, _handleDiscovery($bridge, $prefix, $topic, $value);
@@ -170,6 +168,9 @@ sub Parse {
         # on, only claim ($consumed) what actually became ours — the bridge
         # sits before MQTT2_DEVICE in clientOrder, and consuming a foreign
         # message starves whatever module owns that device.
+        elsif ($disabled) {
+            next;
+        }
         elsif ($gprefix ne '' && $topic =~ m{^\Q$gprefix\E/[^/]+/(?:[^/]+/)?[^/]+/config$}) {
             my ($claimed, @names) = _handleGenericDiscovery($bridge, $gprefix, $topic, $value);
             if ($claimed) {

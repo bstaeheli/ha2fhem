@@ -56,8 +56,10 @@ Breaking any of these makes the project fail quietly:
    device (ghost prevention).
 6. **One HA device → one FHEM child.** The child aggregates all entities of
    the device as readings; the controllable entity supplies the setters.
-7. **Echo protection is the consumer's duty:** FHEM sets `ignoreRegexp` on its
-   `MQTT2_CLIENT` for its own command topics.
+7. **Echo protection is the consumer's duty:** a consumer that publishes
+   command topics through the same connection it listens on must drop its own
+   echoes. FHEM does this in the bridge (it claims its whole topic prefix), so
+   no broker- or client-side filter is required.
 
 ## Discovery payload
 

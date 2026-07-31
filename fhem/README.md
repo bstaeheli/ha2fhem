@@ -51,24 +51,23 @@ The bridge picks up the `MQTT2_CLIENT` automatically if there's only one
 registers itself at the front of that client's `clientOrder` so it sees
 discovery/state traffic before `MQTT2_DEVICE` and friends.
 
-### 3. Echo guard (mandatory)
+That's the whole setup. No echo guard, no `ignoreRegexp`, nothing else to
+configure.
+
+### Why there is no echo guard
 
 The bridge publishes its own command topics (`.../set`, `.../set_fan_speed`,
 `.../send_command`, `.../set_position`) through the same `MQTT2_CLIENT` it
-listens on. Without an ignore rule those messages echo straight back in as
-"state" and confuse the FHEM device. Set this on the `MQTT2_CLIENT`
-(`mqtt2` in the examples above):
+listens on, so every command echoes straight back in. The bridge claims
+*everything* under its `topicPrefix` and drops the command echoes itself, so
+they never reach `MQTT2_DEVICE` or autocreate — including while the bridge is
+`disable`d, and whatever you set `topicPrefix` to. `tests/fhem/echo.t` pins
+this down.
 
-```
-attr mqtt2 ignoreRegexp ^ha2fhem/devices/[^/]+/[^/]+/(set|set_fan_speed|send_command|set_position):
-```
-
-Adjust the `ha2fhem/` prefix if you changed `topicPrefix` (below). The regex
-**must** be anchored with `^` — `MQTT2_CLIENT` matches `ignoreRegexp`
-unanchored against the whole `topic:value` string, and an unanchored pattern
-also matches inside discovery config JSON (which embeds the command topics as
-values), silently eating your discovery messages. If you forget this, the
-bridge logs a reminder with the exact line to add once it has an `IODev`.
+Earlier versions asked for an `ignoreRegexp` on the `MQTT2_CLIENT` here. It
+was never load-bearing, and a hand-written one is easy to get wrong (it must
+be anchored, and it has to track `topicPrefix`), so it is gone. An existing
+one does no harm — it only saves the broker traffic a little earlier.
 
 ## Commands
 
@@ -137,9 +136,12 @@ belong to. Full topic/payload details: [CONTRACT.md](../CONTRACT.md).
 
 **No children appearing:**
 
-- Check the echo guard is set and anchored (`^ha2fhem/...`, see above) —
-  `list ha2fhem` shows the `peer` reading once the HA side has announced
-  itself on `<prefix>/status`.
+- `list ha2fhem` shows the `peer` reading once the HA side has announced
+  itself on `<prefix>/status`. If it stays empty, nothing is arriving at all.
+- Check the `MQTT2_CLIENT` has no leftover `ignoreRegexp` eating the
+  discovery messages. Older setup instructions asked for one here, and an
+  unanchored pattern also matches inside discovery config JSON (which embeds
+  the command topics as values). It is no longer needed — just delete it.
 - Check `clientOrder` on the `MQTT2_CLIENT` actually lists `HA2FHEM_BRIDGE`
   (`attr mqtt2 clientOrder`) — the bridge registers itself on `define`, but
   only while FHEM already knows about the `MQTT2_CLIENT`.

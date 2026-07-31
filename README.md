@@ -18,7 +18,7 @@ Supported device classes: `vacuum`, `cover`, `switch`, `light` (plus their
 
 Both sides, from scratch:
 
-1. **FHEM:** `update all https://codeberg.org/bstaeheli/ha2fhem/raw/branch/main/fhem/controls_ha2fhem.txt`, restart, define an `MQTT2_CLIENT` if you don't have one, `define ha2fhem HA2FHEM_BRIDGE`, then set the mandatory echo-guard `ignoreRegexp` on the `MQTT2_CLIENT`. Full walkthrough: [fhem/README.md](fhem/README.md).
+1. **FHEM:** `update all https://codeberg.org/bstaeheli/ha2fhem/raw/branch/main/fhem/controls_ha2fhem.txt`, restart, define an `MQTT2_CLIENT` if you don't have one, `define ha2fhem HA2FHEM_BRIDGE`. That's it — no further attributes needed. Full walkthrough: [fhem/README.md](fhem/README.md).
 2. **Home Assistant:** install via HACS as a custom repository, then **Settings → Devices & Services → Add Integration → ha2fhem**. Full walkthrough: [custom_components/ha2fhem/README.md](custom_components/ha2fhem/README.md).
 
 Both sides default to topic prefix `ha2fhem` — as long as neither side changes it, devices should start appearing in FHEM as soon as both are configured.
