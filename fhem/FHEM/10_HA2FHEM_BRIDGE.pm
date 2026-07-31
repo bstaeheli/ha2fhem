@@ -57,6 +57,12 @@ sub HA2FHEM_BRIDGE_Initialize { goto &FHEM::HA2FHEM::Bridge::Initialize }
   <ul>
     <li><a id="HA2FHEM_BRIDGE-attr-topicPrefix">topicPrefix</a><br>
       MQTT topic prefix, default <code>ha2fhem</code>.</li>
+    <li><a id="HA2FHEM_BRIDGE-attr-genericDiscoveryPrefix">genericDiscoveryPrefix</a><br>
+      Opt-in: also consume plain HA MQTT discovery from other producers
+      (zigbee2mqtt, Tasmota, ESPHome) under this prefix, e.g.
+      <code>homeassistant</code>. Off by default. See the coexistence section
+      of the project README before enabling this on a broker that already
+      has MQTT2_DEVICEs.</li>
     <li><a id="HA2FHEM_BRIDGE-attr-includeDevices">includeDevices</a><br>
       Comma/space separated HA device ids or names. Empty = all.</li>
     <li><a id="HA2FHEM_BRIDGE-attr-excludeDevices">excludeDevices</a><br>
@@ -64,6 +70,11 @@ sub HA2FHEM_BRIDGE_Initialize { goto &FHEM::HA2FHEM::Bridge::Initialize }
     <li><a id="HA2FHEM_BRIDGE-attr-includeClasses">includeClasses</a><br>
       Comma/space separated components (e.g. <code>vacuum cover</code>).
       Empty = all. sensor/binary_sensor always follow their device.</li>
+    <li><a id="HA2FHEM_BRIDGE-attr-IODev">IODev</a><br>
+      The MQTT2_CLIENT to use. Automatic if there is only one defined;
+      required otherwise.</li>
+    <li><a id="HA2FHEM_BRIDGE-attr-disable">disable</a><br>
+      <code>0</code>/<code>1</code>, standard FHEM disable.</li>
   </ul>
 </ul>
 
