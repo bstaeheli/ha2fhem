@@ -24,6 +24,7 @@ sub Initialize {
     $hash->{ParseFn}  = 'FHEM::HA2FHEM::Bridge::Parse';
     $hash->{SetFn}    = 'FHEM::HA2FHEM::Bridge::Set';
     $hash->{NotifyFn} = 'FHEM::HA2FHEM::Bridge::Notify';
+    $hash->{AttrFn}   = 'FHEM::HA2FHEM::Bridge::Attr';
     $hash->{AttrList} = 'topicPrefix genericDiscoveryPrefix includeDevices '
                       . 'excludeDevices includeClasses IODev disable:0,1 '
                       . $main::readingFnAttributes;
@@ -55,8 +56,7 @@ sub Set {
     return "Unknown argument $cmd, choose one of rescan:noArg" if $cmd ne 'rescan';
     return if ::IsDisabled($name);
 
-    _requestRepublish($hash, 'rescan');
-    return;
+    return _requestRepublish($hash, 'rescan');
 }
 
 # Nothing is retained, so the bridge cannot re-read what it missed -- the
@@ -67,33 +67,67 @@ sub Set {
 sub _requestRepublish {
     my ($hash, $why) = @_;
     my $name = $hash->{NAME};
-    ::IOWrite($hash, 'publish', "$HA_STATUS_TOPIC online");
+    my $err  = ::IOWrite($hash, 'publish', "$HA_STATUS_TOPIC online");
+    if ($err) {
+        ::Log3($name, 2, "$name: $why -- cannot publish to $HA_STATUS_TOPIC: $err");
+        return $err;
+    }
     ::Log3($name, 3, "$name: $why -- published online to $HA_STATUS_TOPIC");
     return;
 }
 
 # After a FHEM restart $hash->{devices} is empty and HA does not know. Ask for
-# a republish once the IO is usable: on the IO's CONNECTED event (fires after
-# every (re)connect; MQTT2_CLIENT queues a publish made before its SUBACK and
-# flushes it afterwards, so our subscription is active when HA answers), and
-# on global INITIALIZED/REREADCFG for an IO that connected before init_done.
+# a republish once the IO can actually send. MQTT2_CLIENT triggers CONNECTED
+# before the MQTT handshake is done and drops writes while {connecting} is
+# set (cleared after SUBACK, without an event), so poll for that instead of
+# publishing from the event. The same poll is armed after IO setup, which
+# covers fhem.cfg load, rereadcfg and an IO that only appears later. Re-arming
+# cancels the pending poll: one publish per (re)connect.
+# MQTT2_SERVER has no {connecting}; its {FD} (listening socket) is enough.
+my $REPUBLISH_TRIES = 60;
+
+sub _armRepublish {
+    my ($hash) = @_;
+    ::RemoveInternalTimer($hash, \&_republishWhenReady);
+    $hash->{'.republishTries'} = 0;
+    ::InternalTimer(::gettimeofday() + 1, \&_republishWhenReady, $hash);
+    return;
+}
+
+sub _republishWhenReady {
+    my ($hash) = @_;
+    my $name = $hash->{NAME};
+    return if ::IsDisabled($name);
+    my $io = $hash->{IODev} or return;
+
+    if ($io->{FD} && !$io->{connecting}) {
+        _requestRepublish($hash, 'IO connected');
+        return;
+    }
+    if (++$hash->{'.republishTries'} >= $REPUBLISH_TRIES) {
+        ::Log3($name, 2, "$name: $io->{NAME} not ready after $REPUBLISH_TRIES s, "
+             . "no republish requested (try: set $name rescan)");
+        return;
+    }
+    ::InternalTimer(::gettimeofday() + 1, \&_republishWhenReady, $hash);
+    return;
+}
+
 sub Notify {
     my ($hash, $dev) = @_;
-    my $name = $hash->{NAME};
-    my $io   = $hash->{IODev} or return;
-    return if ::IsDisabled($name);
+    my $io = $hash->{IODev} or return;
+    return if $dev->{NAME} ne $io->{NAME};
+    return if ::IsDisabled($hash->{NAME});
 
-    my $events = ::deviceEvents($dev, 1) // [];
-    if ($dev->{NAME} eq $io->{NAME}) {
-        _requestRepublish($hash, 'IO connected')
-            if (grep { $_ eq 'CONNECTED' } @$events);
-    }
-    elsif ($dev->{NAME} eq 'global') {
-        _requestRepublish($hash, 'startup')
-            if (grep { /^(?:INITIALIZED|REREADCFG)$/ } @$events)
-            && ::ReadingsVal($io->{NAME}, 'state', '') eq 'opened'
-            && !$io->{connecting};
-    }
+    _armRepublish($hash) if grep { $_ eq 'CONNECTED' } @{ ::deviceEvents($dev, 1) // [] };
+    return;
+}
+
+# fhem.pl assigns IODev for "attr <bridge> IODev" without calling the module,
+# so keep the notify filter on the wanted IO here.
+sub Attr {
+    my ($cmd, $name, $attr, $val) = @_;
+    ::setNotifyDev($main::defs{$name}, $val) if $cmd eq 'set' && $attr eq 'IODev';
     return;
 }
 
@@ -136,6 +170,8 @@ sub _setupIO {
     # under topicPrefix, including the command topics we publish ourselves, so
     # the echoes never reach MQTT2_DEVICE or autocreate. See tests/fhem/echo.t.
     ::readingsSingleUpdate($hash, 'state', 'active', 1);
+    ::setNotifyDev($hash, $io->{NAME});
+    _armRepublish($hash);
     return;
 }
 
