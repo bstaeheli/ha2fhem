@@ -92,4 +92,20 @@ is(scalar @defined, 0, 'disabled bridge: state does not autocreate');
 is(scalar @r, 0, 'disabled bridge: foreign topic still not consumed');
 delete $disabled{ha2fhem_bridge};
 
+###############################################################################
+# State for an entity that was never discovered (typically right after a FHEM
+# restart): consumed, but dropped. Without the entity the main one cannot be
+# told, so the readings would land under "vacuum_state" instead of "state",
+# and the registry must not grow a phantom device that Client::_resolve finds.
+###############################################################################
+$bridge = make_bridge();
+$main::modules{HA2FHEM_CLIENT}{defptr}{roomba1} = { NAME => 'ha2fhem_roomba1' };
+@r = parse_topic('ha2fhem/devices/roomba1/vacuum/state', '{"state":"docked"}');
+is(scalar @r, 1, 'undiscovered state: still claimed');
+is($r[0], '', 'undiscovered state: no child updated');
+is(scalar @readings, 0, 'undiscovered state: no readings written');
+is(scalar @defined, 0, 'undiscovered state: no device autocreated');
+ok(!exists $bridge->{devices}{roomba1}, 'undiscovered state: registry not autovivified');
+delete $main::modules{HA2FHEM_CLIENT}{defptr}{roomba1};
+
 done_testing();

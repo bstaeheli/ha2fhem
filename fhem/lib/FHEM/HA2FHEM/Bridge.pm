@@ -427,11 +427,15 @@ sub _createChild {
 sub _handleState {
     my ($bridge, $did, $entity_key, $value) = @_;
 
-    my $entity  = $bridge->{devices}{$did}{entities}{$entity_key};
-    my $component = $entity ? $entity->{component} : '';
-    my $is_main = $entity
-        ? FHEM::HA2FHEM::Profiles::is_main_component($component)
-        : 0;
+    # No discovery yet (e.g. right after a FHEM restart): without the entity
+    # we cannot tell the main one, whose readings are unprefixed. Drop it;
+    # the republish requested on connect delivers the state again after
+    # discovery. Still consumed by Parse, it is under our prefix.
+    my $entity = $bridge->{devices}{$did} && $bridge->{devices}{$did}{entities}{$entity_key};
+    return () if !$entity;
+
+    my $component = $entity->{component};
+    my $is_main   = FHEM::HA2FHEM::Profiles::is_main_component($component);
 
     my $readings = FHEM::HA2FHEM::Profiles::state_readings(
         $component, $entity_key, $is_main, $value);
