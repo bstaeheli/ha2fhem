@@ -138,6 +138,19 @@ delete $disabled{ha2fhem_bridge};
 tick();
 is(scalar @published, 1, 'deleteattr disable publishes once');
 
+# deleteattr without an attribute name: no warnings, same re-enable handling
+my @warn;
+local $SIG{__WARN__} = sub { push @warn, @_ };
+$disabled{ha2fhem_bridge} = 1;
+@published = (); @timers = ();
+Attr('del', 'ha2fhem_bridge', undef);
+is(scalar @timers, 1, 'deleteattr of everything re-arms a disabled bridge');
+delete $disabled{ha2fhem_bridge};
+@timers = ();
+Attr('del', 'ha2fhem_bridge', undef);
+is(scalar @timers, 0, 'deleteattr of everything on an enabled bridge arms nothing');
+is_deeply(\@warn, [], 'no warnings');
+
 @timers = ();
 Attr('set', 'ha2fhem_bridge', 'disable', '1');
 is(scalar @timers, 0, 'setting disable 1 arms nothing');

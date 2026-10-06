@@ -132,6 +132,9 @@ sub Notify {
 sub Attr {
     my ($cmd, $name, $attr, $val) = @_;
     my $hash = $main::defs{$name};
+    # "deleteattr <bridge>" passes no attribute name: all of them go,
+    # including disable.
+    $attr //= 'disable' if $cmd eq 'del';
     if ($attr eq 'IODev') {
         ::setNotifyDev($hash, $val) if $cmd eq 'set';
     }

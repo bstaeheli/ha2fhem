@@ -88,9 +88,9 @@ entry on the HA side has the same effect on ha2fhem without touching anyone
 else.
 
 The bridge sends the same request on its own after every (re)connect of the
-MQTT2_CLIENT, once the MQTT handshake is complete, and once after FHEM
-startup, and when a disabled bridge is re-enabled (its readings are frozen
-while disabled), unless the bridge is disabled. A running FHEM needs a
+MQTT2_CLIENT once the MQTT handshake is complete (this includes FHEM startup),
+and when the bridge is re-enabled. Nothing is sent while it is disabled (its
+readings stay frozen then). A running FHEM needs a
 `shutdown restart` to pick up the updated module.
 
 ## Attributes
