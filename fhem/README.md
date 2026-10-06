@@ -89,7 +89,8 @@ else.
 
 The bridge sends the same request on its own after every (re)connect of the
 MQTT2_CLIENT, once the MQTT handshake is complete, and once after FHEM
-startup, unless the bridge is disabled. A running FHEM needs a
+startup, and when a disabled bridge is re-enabled (its readings are frozen
+while disabled), unless the bridge is disabled. A running FHEM needs a
 `shutdown restart` to pick up the updated module.
 
 ## Attributes

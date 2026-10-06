@@ -120,6 +120,37 @@ $main::defs{ha2fhem_bridge} = $bridge;
 Attr('set', 'ha2fhem_bridge', 'IODev', 'OtherBroker');
 is($notifydev{ha2fhem_bridge}, 'OtherBroker', 'attr IODev updates NOTIFYDEV');
 
+# re-enabling a disabled bridge refreshes the readings
+$disabled{ha2fhem_bridge} = 1;
+$main::init_done = 1;
+@published = (); @timers = ();
+Attr('set', 'ha2fhem_bridge', 'disable', '0');
+is(scalar @timers, 1, 'disable 1->0 arms the poll');
+delete $disabled{ha2fhem_bridge};
+tick();
+is(scalar @published, 1, 'disable 1->0 publishes once');
+
+$disabled{ha2fhem_bridge} = 1;
+@published = (); @timers = ();
+Attr('del', 'ha2fhem_bridge', 'disable');
+is(scalar @timers, 1, 'deleteattr disable arms the poll');
+delete $disabled{ha2fhem_bridge};
+tick();
+is(scalar @published, 1, 'deleteattr disable publishes once');
+
+@timers = ();
+Attr('set', 'ha2fhem_bridge', 'disable', '1');
+is(scalar @timers, 0, 'setting disable 1 arms nothing');
+
+$disabled{ha2fhem_bridge} = 1;
+$main::init_done = 0;
+Attr('set', 'ha2fhem_bridge', 'disable', '0');
+is(scalar @timers, 0, 'enabling at cfg load arms nothing');
+$main::init_done = 1;
+delete $disabled{ha2fhem_bridge};
+Attr('set', 'ha2fhem_bridge', 'disable', '0');
+is(scalar @timers, 0, 'disable 0 on an enabled bridge arms nothing');
+
 # IO setup limits notifies to the IO and arms the startup poll
 %notifydev = (); @timers = ();
 FHEM::HA2FHEM::Bridge::_setupIO($bridge, 0);

@@ -125,9 +125,20 @@ sub Notify {
 
 # fhem.pl assigns IODev for "attr <bridge> IODev" without calling the module,
 # so keep the notify filter on the wanted IO here.
+# While disabled, Parse claims but ignores everything, so the readings are
+# frozen; on re-enable ask for a republish to refresh them. AttrFn runs before
+# the attribute is stored: IsDisabled still shows the old state here, and the
+# poll checks it again when it fires.
 sub Attr {
     my ($cmd, $name, $attr, $val) = @_;
-    ::setNotifyDev($main::defs{$name}, $val) if $cmd eq 'set' && $attr eq 'IODev';
+    my $hash = $main::defs{$name};
+    if ($attr eq 'IODev') {
+        ::setNotifyDev($hash, $val) if $cmd eq 'set';
+    }
+    elsif ($attr eq 'disable' && $main::init_done && ::IsDisabled($name)
+           && ($cmd eq 'del' || !$val)) {
+        _armRepublish($hash);
+    }
     return;
 }
 
