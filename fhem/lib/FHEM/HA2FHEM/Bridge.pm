@@ -23,6 +23,7 @@ sub Initialize {
     $hash->{UndefFn}  = 'FHEM::HA2FHEM::Bridge::Undef';
     $hash->{ParseFn}  = 'FHEM::HA2FHEM::Bridge::Parse';
     $hash->{SetFn}    = 'FHEM::HA2FHEM::Bridge::Set';
+    $hash->{NotifyFn} = 'FHEM::HA2FHEM::Bridge::Notify';
     $hash->{AttrList} = 'topicPrefix genericDiscoveryPrefix includeDevices '
                       . 'excludeDevices includeClasses IODev disable:0,1 '
                       . $main::readingFnAttributes;
@@ -54,13 +55,45 @@ sub Set {
     return "Unknown argument $cmd, choose one of rescan:noArg" if $cmd ne 'rescan';
     return if ::IsDisabled($name);
 
-    # Nothing is retained, so the bridge cannot re-read what it missed -- the
-    # only way to repopulate is to make the publisher send everything again.
-    # This is HA's own birth message, so every other discovery publisher on
-    # the broker (zigbee2mqtt and friends) re-announces too; that is the
-    # documented meaning of the topic, not a side effect we can narrow.
+    _requestRepublish($hash, 'rescan');
+    return;
+}
+
+# Nothing is retained, so the bridge cannot re-read what it missed -- the
+# only way to repopulate is to make the publisher send everything again.
+# This is HA's own birth message, so every other discovery publisher on
+# the broker (zigbee2mqtt and friends) re-announces too; that is the
+# documented meaning of the topic, not a side effect we can narrow.
+sub _requestRepublish {
+    my ($hash, $why) = @_;
+    my $name = $hash->{NAME};
     ::IOWrite($hash, 'publish', "$HA_STATUS_TOPIC online");
-    ::Log3($name, 3, "$name: rescan -- published online to $HA_STATUS_TOPIC");
+    ::Log3($name, 3, "$name: $why -- published online to $HA_STATUS_TOPIC");
+    return;
+}
+
+# After a FHEM restart $hash->{devices} is empty and HA does not know. Ask for
+# a republish once the IO is usable: on the IO's CONNECTED event (fires after
+# every (re)connect; MQTT2_CLIENT queues a publish made before its SUBACK and
+# flushes it afterwards, so our subscription is active when HA answers), and
+# on global INITIALIZED/REREADCFG for an IO that connected before init_done.
+sub Notify {
+    my ($hash, $dev) = @_;
+    my $name = $hash->{NAME};
+    my $io   = $hash->{IODev} or return;
+    return if ::IsDisabled($name);
+
+    my $events = ::deviceEvents($dev, 1) // [];
+    if ($dev->{NAME} eq $io->{NAME}) {
+        _requestRepublish($hash, 'IO connected')
+            if (grep { $_ eq 'CONNECTED' } @$events);
+    }
+    elsif ($dev->{NAME} eq 'global') {
+        _requestRepublish($hash, 'startup')
+            if (grep { /^(?:INITIALIZED|REREADCFG)$/ } @$events)
+            && ::ReadingsVal($io->{NAME}, 'state', '') eq 'opened'
+            && !$io->{connecting};
+    }
     return;
 }
 

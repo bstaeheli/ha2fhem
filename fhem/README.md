@@ -87,6 +87,10 @@ means and it cannot be narrowed to ha2fhem alone; on a broker shared with
 entry on the HA side has the same effect on ha2fhem without touching anyone
 else.
 
+The bridge sends the same request on its own whenever the MQTT2_CLIENT
+(re)connects, and once after FHEM startup if it is already connected, unless
+the bridge is disabled.
+
 ## Attributes
 
 Set on the bridge device (`ha2fhem` above):

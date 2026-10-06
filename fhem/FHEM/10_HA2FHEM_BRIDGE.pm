@@ -49,7 +49,12 @@ sub HA2FHEM_BRIDGE_Initialize { goto &FHEM::HA2FHEM::Bridge::Initialize }
       <code>homeassistant/status</code>, Home Assistant's own birth topic.
       Every other discovery publisher on the same broker (zigbee2mqtt and
       friends) therefore re-announces as well &mdash; that is what the topic
-      means, and it cannot be narrowed to ha2fhem alone.</li>
+      means, and it cannot be narrowed to ha2fhem alone.<br>
+      The same request is sent automatically every time the MQTT2_CLIENT
+      (re)connects, and once after FHEM startup if it is already connected,
+      so a FHEM restart does not leave the readings stale until Home
+      Assistant republishes. Nothing is sent while the bridge is
+      disabled.</li>
   </ul><br>
 
   <a id="HA2FHEM_BRIDGE-attr"></a>
