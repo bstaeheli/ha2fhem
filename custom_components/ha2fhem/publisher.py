@@ -7,6 +7,7 @@ contract.py so it stays byte-for-byte aligned with CONTRACT.md.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from typing import Callable
@@ -50,6 +51,12 @@ class Publisher:
         self.prefix = prefix
         self.filter = device_filter
         self._unsubs: list[Callable[[], None]] = []
+        # Every publish awaits, so without the lock a second republish request
+        # (another MQTT birth, a registry resync) interleaves with the running
+        # one: it resets _published mid-run, and _publish_dropped then deletes
+        # entities that still exist.
+        self._lock = asyncio.Lock()
+        self._stopped = False
         # (component, device_id, entity_key) for every discovery config topic
         # published by the run in progress/just completed. Diffed against the
         # previous run's set (persisted in hass.data, see _publish_dropped) so
@@ -58,6 +65,29 @@ class Publisher:
         self._published: set[tuple[str, str, str]] = set()
 
     async def async_start(self) -> None:
+        """(Re)publish everything and (re)start mirroring; overlapping calls run in turn.
+
+        Does nothing once async_stop was called, so a request that was still
+        queued at unload cannot bring the publisher back.
+        """
+        async with self._lock:
+            if self._stopped:
+                return
+            self._unsubscribe_all()
+            await self._publish_all()
+
+    async def async_stop(self) -> None:
+        """Stop for good: let a running publish finish, then drop all state listeners."""
+        self._stopped = True
+        async with self._lock:
+            self._unsubscribe_all()
+
+    def _unsubscribe_all(self) -> None:
+        for unsub in self._unsubs:
+            unsub()
+        self._unsubs.clear()
+
+    async def _publish_all(self) -> None:
         """Publish discovery + availability for all selected devices, start mirroring."""
         self._published = set()
         device_reg = dr.async_get(self.hass)
@@ -101,12 +131,6 @@ class Publisher:
                 await self._start_entity(other_entry.entity_id, device_id, key, is_main=False)
 
         await self._publish_dropped()
-
-    async def async_stop(self) -> None:
-        """Unsubscribe all state-change listeners."""
-        for unsub in self._unsubs:
-            unsub()
-        self._unsubs.clear()
 
     async def _publish_dropped(self) -> None:
         """Publish an empty discovery payload for anything the last run had but this one doesn't.
