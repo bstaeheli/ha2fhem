@@ -19,7 +19,8 @@ Jinja2. Topic tree and payload schemas: [CONTRACT.md](../../CONTRACT.md).
 
 1. **Settings → Marketplace → Add from link.**
 2. Under **GitHub link**, enter `https://github.com/bstaeheli/ha2fhem` and
-   select **Add** (select the type **Integration** if asked).
+   select **Add** (select the type **Integration** if asked). If no GitHub
+   account is connected yet, the Marketplace asks you to connect one first.
 3. Open **ha2fhem** in the list and select **Install**.
 4. Restart Home Assistant.
 5. **Settings → Devices & Services → Add Integration → ha2fhem.**
