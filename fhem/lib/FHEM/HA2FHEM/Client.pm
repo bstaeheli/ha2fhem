@@ -29,7 +29,12 @@ sub Define {
 
     $hash->{DEVICE_ID} = $device_id;
     $main::modules{HA2FHEM_CLIENT}{defptr}{$device_id} = $hash;
-    ::readingsSingleUpdate($hash, 'state', 'defined', 0);
+    # Not while fhem.cfg is loading: the statefile is applied after it, and
+    # setstate never overwrites a reading with a newer timestamp, so a
+    # 'defined' written now would shadow the last real state. Children
+    # created at runtime (init_done) have no state yet and get it.
+    ::readingsSingleUpdate($hash, 'state', 'defined', 0)
+        if $main::init_done && !exists $hash->{READINGS}{state};
     return;
 }
 

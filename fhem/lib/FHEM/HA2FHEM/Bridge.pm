@@ -23,6 +23,8 @@ sub Initialize {
     $hash->{UndefFn}  = 'FHEM::HA2FHEM::Bridge::Undef';
     $hash->{ParseFn}  = 'FHEM::HA2FHEM::Bridge::Parse';
     $hash->{SetFn}    = 'FHEM::HA2FHEM::Bridge::Set';
+    $hash->{NotifyFn} = 'FHEM::HA2FHEM::Bridge::Notify';
+    $hash->{AttrFn}   = 'FHEM::HA2FHEM::Bridge::Attr';
     $hash->{AttrList} = 'topicPrefix genericDiscoveryPrefix includeDevices '
                       . 'excludeDevices includeClasses IODev disable:0,1 '
                       . $main::readingFnAttributes;
@@ -54,13 +56,94 @@ sub Set {
     return "Unknown argument $cmd, choose one of rescan:noArg" if $cmd ne 'rescan';
     return if ::IsDisabled($name);
 
-    # Nothing is retained, so the bridge cannot re-read what it missed -- the
-    # only way to repopulate is to make the publisher send everything again.
-    # This is HA's own birth message, so every other discovery publisher on
-    # the broker (zigbee2mqtt and friends) re-announces too; that is the
-    # documented meaning of the topic, not a side effect we can narrow.
-    ::IOWrite($hash, 'publish', "$HA_STATUS_TOPIC online");
-    ::Log3($name, 3, "$name: rescan -- published online to $HA_STATUS_TOPIC");
+    return _requestRepublish($hash, 'rescan');
+}
+
+# Nothing is retained, so the bridge cannot re-read what it missed -- the
+# only way to repopulate is to make the publisher send everything again.
+# This is HA's own birth message, so every other discovery publisher on
+# the broker (zigbee2mqtt and friends) re-announces too; that is the
+# documented meaning of the topic, not a side effect we can narrow.
+sub _requestRepublish {
+    my ($hash, $why) = @_;
+    my $name = $hash->{NAME};
+    my $err  = ::IOWrite($hash, 'publish', "$HA_STATUS_TOPIC online");
+    if ($err) {
+        ::Log3($name, 2, "$name: $why -- cannot publish to $HA_STATUS_TOPIC: $err");
+        return $err;
+    }
+    ::Log3($name, 3, "$name: $why -- published online to $HA_STATUS_TOPIC");
+    return;
+}
+
+# After a FHEM restart $hash->{devices} is empty and HA does not know. Ask for
+# a republish once the IO can actually send. MQTT2_CLIENT triggers CONNECTED
+# before the MQTT handshake is done and drops writes while {connecting} is
+# set (cleared after SUBACK, without an event), so poll for that instead of
+# publishing from the event. The same poll is armed after IO setup, which
+# covers fhem.cfg load, rereadcfg and an IO that only appears later. Re-arming
+# cancels the pending poll: one publish per (re)connect.
+# MQTT2_SERVER has no {connecting}; its {FD} (listening socket) is enough.
+my $REPUBLISH_TRIES = 60;
+
+sub _armRepublish {
+    my ($hash) = @_;
+    ::RemoveInternalTimer($hash, \&_republishWhenReady);
+    $hash->{'.republishTries'} = 0;
+    ::InternalTimer(::gettimeofday() + 1, \&_republishWhenReady, $hash);
+    return;
+}
+
+sub _republishWhenReady {
+    my ($hash) = @_;
+    my $name = $hash->{NAME};
+    my $io = $hash->{IODev} or return;
+    # The statefile may have swapped IODev after Define without calling us.
+    ::setNotifyDev($hash, $io->{NAME});
+    return if ::IsDisabled($name);
+
+    if ($io->{FD} && !$io->{connecting}) {
+        _requestRepublish($hash, 'IO connected');
+        return;
+    }
+    if (++$hash->{'.republishTries'} >= $REPUBLISH_TRIES) {
+        ::Log3($name, 2, "$name: $io->{NAME} not ready after $REPUBLISH_TRIES s, "
+             . "no republish requested (try: set $name rescan)");
+        return;
+    }
+    ::InternalTimer(::gettimeofday() + 1, \&_republishWhenReady, $hash);
+    return;
+}
+
+sub Notify {
+    my ($hash, $dev) = @_;
+    my $io = $hash->{IODev} or return;
+    return if $dev->{NAME} ne $io->{NAME};
+    return if ::IsDisabled($hash->{NAME});
+
+    _armRepublish($hash) if grep { $_ eq 'CONNECTED' } @{ ::deviceEvents($dev, 1) // [] };
+    return;
+}
+
+# fhem.pl assigns IODev for "attr <bridge> IODev" without calling the module,
+# so keep the notify filter on the wanted IO here.
+# While disabled, Parse claims but ignores everything, so the readings are
+# frozen; on re-enable ask for a republish to refresh them. AttrFn runs before
+# the attribute is stored: IsDisabled still shows the old state here, and the
+# poll checks it again when it fires.
+sub Attr {
+    my ($cmd, $name, $attr, $val) = @_;
+    my $hash = $main::defs{$name};
+    # "deleteattr <bridge>" passes no attribute name: all of them go,
+    # including disable.
+    $attr //= 'disable' if $cmd eq 'del';
+    if ($attr eq 'IODev') {
+        ::setNotifyDev($hash, $val) if $cmd eq 'set';
+    }
+    elsif ($attr eq 'disable' && $main::init_done && ::IsDisabled($name)
+           && ($cmd eq 'del' || !$val)) {
+        _armRepublish($hash);
+    }
     return;
 }
 
@@ -103,6 +186,8 @@ sub _setupIO {
     # under topicPrefix, including the command topics we publish ourselves, so
     # the echoes never reach MQTT2_DEVICE or autocreate. See tests/fhem/echo.t.
     ::readingsSingleUpdate($hash, 'state', 'active', 1);
+    ::setNotifyDev($hash, $io->{NAME});
+    _armRepublish($hash);
     return;
 }
 
@@ -394,11 +479,15 @@ sub _createChild {
 sub _handleState {
     my ($bridge, $did, $entity_key, $value) = @_;
 
-    my $entity  = $bridge->{devices}{$did}{entities}{$entity_key};
-    my $component = $entity ? $entity->{component} : '';
-    my $is_main = $entity
-        ? FHEM::HA2FHEM::Profiles::is_main_component($component)
-        : 0;
+    # No discovery yet (e.g. right after a FHEM restart): without the entity
+    # we cannot tell the main one, whose readings are unprefixed. Drop it;
+    # the republish requested on connect delivers the state again after
+    # discovery. Still consumed by Parse, it is under our prefix.
+    my $entity = $bridge->{devices}{$did} && $bridge->{devices}{$did}{entities}{$entity_key};
+    return () if !$entity;
+
+    my $component = $entity->{component};
+    my $is_main   = FHEM::HA2FHEM::Profiles::is_main_component($component);
 
     my $readings = FHEM::HA2FHEM::Profiles::state_readings(
         $component, $entity_key, $is_main, $value);
