@@ -74,13 +74,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     unsubs: list[Callable[[], None]] = []
 
-    async def _publish_all() -> None:
-        await publisher.async_stop()
-        await publisher.async_start()
-
     async def _on_ha_status(msg) -> None:
         if msg.payload == "online":
-            await _publish_all()
+            await publisher.async_start()
 
     await mqtt.async_publish(hass, status_topic(prefix), "online", qos=0, retain=False)
 
@@ -88,10 +84,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # publishing then mirrors empty attributes (no supported_features, no
     # states). Wait for STARTED; on entry reload hass is already running.
     if hass.state is CoreState.running:
-        await _publish_all()
+        await publisher.async_start()
     else:
         async def _on_started(_event) -> None:
-            await _publish_all()
+            await publisher.async_start()
 
         hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, _on_started)
 
@@ -134,7 +130,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         @callback
         def _fire(_now) -> None:
             _debounce_cancel[0] = None
-            hass.async_create_task(_publish_all())
+            hass.async_create_task(publisher.async_start())
 
         _debounce_cancel[0] = async_call_later(hass, _RESYNC_DEBOUNCE_SECONDS, _fire)
 
