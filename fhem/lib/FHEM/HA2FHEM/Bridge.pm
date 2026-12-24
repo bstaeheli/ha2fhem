@@ -97,8 +97,10 @@ sub _armRepublish {
 sub _republishWhenReady {
     my ($hash) = @_;
     my $name = $hash->{NAME};
-    return if ::IsDisabled($name);
     my $io = $hash->{IODev} or return;
+    # The statefile may have swapped IODev after Define without calling us.
+    ::setNotifyDev($hash, $io->{NAME});
+    return if ::IsDisabled($name);
 
     if ($io->{FD} && !$io->{connecting}) {
         _requestRepublish($hash, 'IO connected');

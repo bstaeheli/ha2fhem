@@ -170,4 +170,25 @@ FHEM::HA2FHEM::Bridge::_setupIO($bridge, 0);
 is($notifydev{ha2fhem_bridge}, 'MqttBroker', 'setup sets NOTIFYDEV to the IO');
 is(scalar @timers, 1, 'setup arms the startup poll');
 
+# the statefile can swap IODev after setup (fhem.pl does not call the module):
+# the startup poll moves NOTIFYDEV to the final IO, and its CONNECTED triggers
+# a republish
+my $io2 = { NAME => 'OtherClient', FD => 8 };
+%notifydev = (); @timers = (); @published = ();
+$bridge->{IODev} = $io2;
+FHEM::HA2FHEM::Bridge::_armRepublish($bridge);
+tick();
+is($notifydev{ha2fhem_bridge}, 'OtherClient', 'poll moves NOTIFYDEV to the final IODev');
+fire($io2, 'CONNECTED');
+tick();
+is(scalar @published, 1, 'CONNECTED from the new IODev republishes');
+
+# also while disabled, so re-enabling finds the right filter
+$disabled{ha2fhem_bridge} = 1;
+%notifydev = ();
+$bridge->{IODev} = $io;
+FHEM::HA2FHEM::Bridge::_republishWhenReady($bridge);
+is($notifydev{ha2fhem_bridge}, 'MqttBroker', 'disabled: NOTIFYDEV still follows IODev');
+delete $disabled{ha2fhem_bridge};
+
 done_testing();
