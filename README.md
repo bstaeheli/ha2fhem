@@ -7,7 +7,7 @@ Use your Home Assistant devices in FHEM — bidirectional, device-grouped, over 
 Two components, usable together or alone, glued by a shared MQTT contract:
 
 - **FHEM module `HA2FHEM`** (parent/child): consumes Home Assistant MQTT discovery and creates FHEM devices from it, driven by per-device-class profiles. Long-term it can consume *any* discovery producer (zigbee2mqtt, Tasmota, ESPHome) — not just our HA side.
-- **HA custom integration `ha2fhem`** (HACS): re-exports Home Assistant's own devices as MQTT discovery, mirrors their state, and turns incoming commands into HA service calls. Templates are pre-rendered on the HA side, so FHEM never needs Jinja2.
+- **HA custom integration `ha2fhem`** (Home Assistant Marketplace): re-exports Home Assistant's own devices as MQTT discovery, mirrors their state, and turns incoming commands into HA service calls. Templates are pre-rendered on the HA side, so FHEM never needs Jinja2.
 - **`CONTRACT.md`**: the single source of truth for topics and payload schemas. Both sides test against it.
 
 Supported device classes: `vacuum`, `cover`, `switch`, `light` (plus their
@@ -19,7 +19,7 @@ Supported device classes: `vacuum`, `cover`, `switch`, `light` (plus their
 Both sides, from scratch:
 
 1. **FHEM:** `update all https://codeberg.org/bstaeheli/ha2fhem/raw/branch/main/fhem/controls_ha2fhem.txt`, restart, define an `MQTT2_CLIENT` if you don't have one, `define ha2fhem HA2FHEM_BRIDGE`. That's it — no further attributes needed. Full walkthrough: [fhem/README.md](fhem/README.md).
-2. **Home Assistant:** install via HACS as a custom repository, then **Settings → Devices & Services → Add Integration → ha2fhem**. Full walkthrough: [custom_components/ha2fhem/README.md](custom_components/ha2fhem/README.md).
+2. **Home Assistant:** install via the Home Assistant Marketplace as a custom repository (HACS on Home Assistant older than 2026.11), then **Settings → Devices & Services → Add Integration → ha2fhem**. Full walkthrough: [custom_components/ha2fhem/README.md](custom_components/ha2fhem/README.md).
 
 Both sides default to topic prefix `ha2fhem` — as long as neither side changes it, devices should start appearing in FHEM as soon as both are configured.
 
@@ -55,7 +55,7 @@ So both sides are real builds. See the pinned roadmap issue for the architecture
 ## GitHub mirror
 
 Development happens here on Codeberg. The [GitHub mirror](https://github.com/bstaeheli/ha2fhem)
-exists only because HACS requires GitHub — it is read-only and updated
+exists only because the Home Assistant Marketplace (and HACS) require GitHub — it is read-only and updated
 manually (`tools/mirror-to-github.sh`; commit hashes differ, the Codeberg
 repo uses git's SHA-256 object format which GitHub does not support).
 Issues and pull requests: Codeberg only.

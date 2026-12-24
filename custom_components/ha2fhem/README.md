@@ -10,18 +10,22 @@ Jinja2. Topic tree and payload schemas: [CONTRACT.md](../../CONTRACT.md).
 - Home Assistant with the [MQTT integration](https://www.home-assistant.io/integrations/mqtt/)
   already set up and connected to a broker (ha2fhem depends on it and won't
   set up MQTT for you).
-- [HACS](https://hacs.xyz/) installed.
+- Home Assistant 2026.11 or newer with the built-in
+  [Marketplace](https://www.home-assistant.io/integrations/marketplace/).
+  Older versions use [HACS](https://hacs.xyz/) with the same GitHub repository
+  URL.
 
 ## Install
 
-1. HACS → the three-dot menu → **Custom repositories**.
-2. Add `https://github.com/bstaeheli/ha2fhem`, category **Integration**.
-3. Find **ha2fhem** in HACS and install it.
+1. **Settings → Marketplace → Add from link.**
+2. Under **GitHub link**, enter `https://github.com/bstaeheli/ha2fhem` and
+   select **Add** (select the type **Integration** if asked).
+3. Open **ha2fhem** in the list and select **Install**.
 4. Restart Home Assistant.
 5. **Settings → Devices & Services → Add Integration → ha2fhem.**
 
-The GitHub repo is a read-only mirror kept only because HACS requires
-GitHub; development and issues happen on
+The GitHub repo is a read-only mirror kept only because the Marketplace
+(and HACS) require GitHub; development and issues happen on
 [Codeberg](https://codeberg.org/bstaeheli/ha2fhem).
 
 ## Configure
