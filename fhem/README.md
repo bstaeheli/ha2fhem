@@ -89,8 +89,11 @@ else.
 
 The bridge sends the same request on its own after every (re)connect of the
 MQTT2_CLIENT once the MQTT handshake is complete (this includes FHEM startup),
-and when the bridge is re-enabled. Nothing is sent while it is disabled (its
-readings stay frozen then). A running FHEM needs a
+and when the bridge is re-enabled. The re-announce side effect described
+above for `rescan` (zigbee2mqtt and other publishers on the broker re-announce
+too) therefore also happens on every (re)connect and on re-enabling; setting
+`disable` is the only way to opt out. Nothing is sent while it is disabled
+(its readings stay frozen then). A running FHEM needs a
 `shutdown restart` to pick up the updated module.
 
 ## Attributes
@@ -155,9 +158,10 @@ belong to. Full topic/payload details: [CONTRACT.md](../CONTRACT.md).
   HA integration side (both default to `ha2fhem`, but a mismatch here means
   the bridge never sees the discovery topics).
 - Once the above are in order, `set <bridge> rescan` makes the HA side
-  announce everything again. Discovery is only ever sent on HA start, on a
-  config entry reload, on a device/entity change, or on the birth message —
-  a bridge that came up late simply missed it.
+  announce everything again. The bridge already does this by itself after
+  every (re)connect of the MQTT2_CLIENT and when it is re-enabled, so a late
+  start normally recovers on its own; if it did not, the log says the client
+  was not ready within 60 s, and `rescan` is the manual retry.
 
 **A child is named after the device name, not the device id:** it was
 created by a bridge older than the `ha2fhem_<device_id>` naming. FHEM never

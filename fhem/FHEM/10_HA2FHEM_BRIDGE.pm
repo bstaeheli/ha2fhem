@@ -53,7 +53,9 @@ sub HA2FHEM_BRIDGE_Initialize { goto &FHEM::HA2FHEM::Bridge::Initialize }
       The same request is sent automatically after every (re)connect of the
       MQTT2_CLIENT, once the MQTT handshake is complete, and once after FHEM
       startup, so a FHEM restart does not leave the readings stale until Home
-      Assistant republishes. Nothing is sent while the bridge is
+      Assistant republishes. The re-announce side effect above applies to
+      these automatic requests too; <code>disable</code> is the only
+      opt-out. Nothing is sent while the bridge is
       disabled; its readings stay frozen then, and re-enabling it (attribute
       <code>disable</code> set to 0 or deleted) requests a republish to
       refresh them.</li>
